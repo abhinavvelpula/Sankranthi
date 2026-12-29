@@ -1,0 +1,263 @@
+name: Render Abhi Sankranthi Short v4 (Twist #2 · 1926 Immortal Rao Garu) — 9:16 AAA 3D (12-VM Parallel · Compact 2K VP9)
+
+on:
+  workflow_dispatch:
+    inputs:
+      render_mode:
+        description: "Run keyframes_only (~2 min) first to verify Tear Drop, 1926 B&W Photo, Golden Energy Burst, Miniature Rao Clay Doll & Final Window Smile, then full_video!"
+        required: true
+        default: "keyframes_only"
+        type: choice
+        options:
+          - "keyframes_only"
+          - "full_video"
+      fps:
+        description: "Frames per second (24 = cinematic movie speed, 30 = ultra-smooth Shorts)"
+        required: true
+        default: "24"
+        type: choice
+        options:
+          - "24"
+          - "30"
+          - "20"
+      render_resolution:
+        description: "WebGL Render Resolution (1080x1920 = Fast & Sharp; Merge auto-exports compact ~260MB 1440x2560 2K VP9 Master!)"
+        required: true
+        default: "1080x1920"
+        type: choice
+        options:
+          - "1080x1920"
+          - "1440x2560"
+          - "720x1280"
+      export_resolution:
+        description: "Final Master MP4 Resolution (1440x2560 forces YouTube Shorts VP9 codec with compact ~260MB size!)"
+        required: true
+        default: "1440x2560"
+        type: choice
+        options:
+          - "1440x2560"
+          - "1080x1920"
+
+jobs:
+  preflight:
+    name: Pre-Flight Syntax, Telugu Fonts, v3 Peela Audio & Twist #2 Engine Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack Abhi 100va Bomma Twist #2 v4 ZIP
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v4.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v4.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+          ls -lh
+
+      - name: Install Pillow & Run Pre-Flight Gate
+        run: |
+          pip install --quiet pillow
+          python render_video.py --preflight
+
+  render_keyframes:
+    name: Fast 24-Frame 9:16 Keyframes Preview v4 (24 HD Shots + 6x4 Collage + Synced v3 Audio MP4)
+    needs: preflight
+    if: ${{ (inputs.render_mode || 'keyframes_only') == 'keyframes_only' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js 20 (for Local Three.js 0.169.0)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Unpack Abhi 100va Bomma Twist #2 v4 ZIP
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v4.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v4.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Install Bundled Telugu Fonts, Three.js, Playwright & Audio Libs
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          mkdir -p "$HOME/.local/share/fonts"
+          cp -f fonts/*.ttf "$HOME/.local/share/fonts/"
+          fc-cache -f || true
+          npm install --no-audit --no-fund
+          pip install --quiet playwright pillow numpy scipy
+          playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True, args=['--no-sandbox']); b.close(); p.stop(); print('[OK] Chromium launched cleanly!')" || sudo "$(which playwright)" install-deps chromium
+
+      - name: Render 24 HD 9:16 Keyframes + 6x4 Collage + Synced v3 Voice Preview MP4
+        run: |
+          RES="${{ inputs.render_resolution || '1080x1920' }}"
+          W="${RES%x*}"
+          H="${RES#*x}"
+          python render_video.py \
+            --keyframes-only \
+            --width "$W" \
+            --height "$H" \
+            --out-dir keyframes_out \
+            --preview-mp4 abhi_100va_bomma_9x16_v4_keyframes_preview.mp4 \
+            --collage abhi_100va_bomma_9x16_v4_24frames_collage.jpg
+
+      - name: Upload 24 Keyframes, 6x4 Collage & Synced Preview MP4 (auto-deletes in 3 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: abhi-100va-bomma-9x16-v4-24keyframes-run-${{ github.run_number }}
+          path: |
+            abhi_100va_bomma_9x16_v4_24frames_collage.jpg
+            abhi_100va_bomma_9x16_v4_keyframes_preview.mp4
+            keyframes_out/keyframes/*.jpg
+          retention-days: 3
+
+  render_chunks:
+    name: Full 9:16 Sankranthi Short v4 — Parallel VM Chunk ${{ matrix.chunk }} / 12
+    needs: preflight
+    if: ${{ inputs.render_mode == 'full_video' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js 20 (for Local Three.js 0.169.0)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Unpack Abhi 100va Bomma Twist #2 v4 ZIP
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v4.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v4.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Install Bundled Telugu Fonts, Three.js, Playwright & Verify FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          mkdir -p "$HOME/.local/share/fonts"
+          cp -f fonts/*.ttf "$HOME/.local/share/fonts/"
+          fc-cache -f || true
+          npm install --no-audit --no-fund
+          pip install --quiet playwright pillow
+          playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True, args=['--no-sandbox']); b.close(); p.stop(); print('[OK] Chromium launched cleanly!')" || sudo "$(which playwright)" install-deps chromium
+
+      - name: Render Parallel 9:16 Cinema 3D Chunk ${{ matrix.chunk }}
+        run: |
+          RES="${{ inputs.render_resolution || '1080x1920' }}"
+          FPS="${{ inputs.fps || '24' }}"
+          W="${RES%x*}"
+          H="${RES#*x}"
+          python render_video.py \
+            --chunk-index "${{ matrix.chunk }}" \
+            --total-chunks 12 \
+            --fps "$FPS" \
+            --width "$W" \
+            --height "$H" \
+            --out-dir "chunk_out_${{ matrix.chunk }}"
+
+      - name: Upload Temp Chunk Artifact (auto-deletes in 1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: bomma-9x16-v4-chunk-${{ matrix.chunk }}
+          path: chunk_out_${{ matrix.chunk }}
+          retention-days: 1
+
+  merge_final:
+    name: Stitch 12 Chunks + Denoised v3 Peela Voice & Twist #2 SFX + Compact 2K (1440x2560) VP9 Master
+    needs: render_chunks
+    if: ${{ inputs.render_mode == 'full_video' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack Abhi 100va Bomma Twist #2 v4 ZIP
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v4.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v4.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Verify FFmpeg & Python Audio Libs
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          pip install --quiet pillow numpy scipy
+
+      - name: Download All 12 Rendered Chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bomma-9x16-v4-chunk-*
+          path: downloaded_chunks
+
+      - name: Merge 12 Chunks + Mix Studio v3 Voice & Twist #2 SFX + Export Compact 2K (1440x2560) CRF 17 Master
+        run: |
+          ERES="${{ inputs.export_resolution || '1440x2560' }}"
+          EW="${ERES%x*}"
+          EH="${ERES#*x}"
+          python render_video.py \
+            --merge-chunks \
+            --chunks-dir downloaded_chunks \
+            --out-width "$EW" \
+            --out-height "$EH" \
+            --output abhi_100va_bomma_9x16_v4_2K_master.mp4 \
+            --collage abhi_100va_bomma_9x16_v4_24frames_collage.jpg
+
+      - name: Upload Final 9:16 Compact 2K Sankranthi Short v4 MP4 & 24-Frame Collage (auto-deletes in 5 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: abhi-100va-bomma-9x16-v4-2K-master-run-${{ github.run_number }}
+          path: |
+            abhi_100va_bomma_9x16_v4_2K_master.mp4
+            abhi_100va_bomma_9x16_v4_24frames_collage.jpg
+          retention-days: 5
