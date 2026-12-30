@@ -1,0 +1,285 @@
+name: Render Abhi Sankranthi Short v9 Final (NaN-Proof Bloom + ReadPixels · 9:16 · 12-VM)
+
+on:
+  workflow_dispatch:
+    inputs:
+      render_mode:
+        description: "v9 Final permanently fixes black corner boxes (NaN/Inf Bloom firewall + full-frame gl.readPixels + DOM-only subtitles + Bloom-bypass self-heal)!"
+        required: true
+        default: "full_video"
+        type: choice
+        options:
+          - "full_video"
+          - "keyframes_only"
+      video_codec:
+        description: "h264_safe = Pure CRF High@L5.0 (NO VBV, NO B-frames, 1 ref, weightp=0); h265_2k = HEVC hvc1 (separate 4K decoder, ~200MB)"
+        required: true
+        default: "h264_safe"
+        type: choice
+        options:
+          - "h264_safe"
+          - "h265_2k"
+      quality_crf:
+        description: "Pure CRF quality (18 = ~250-330MB sharp 2K; 19 = ~200-260MB; 17 = ~350-420MB)"
+        required: true
+        default: "18"
+        type: choice
+        options:
+          - "18"
+          - "19"
+          - "17"
+      fps:
+        description: "Frames per second (24 = cinematic movie speed)"
+        required: true
+        default: "24"
+        type: choice
+        options:
+          - "24"
+          - "30"
+          - "20"
+      render_resolution:
+        description: "WebGL Render Resolution (1080x1920 = Fast & Sharp; Merge auto-exports 1440x2560 2K VP9 Master!)"
+        required: true
+        default: "1080x1920"
+        type: choice
+        options:
+          - "1080x1920"
+          - "1440x2560"
+      export_resolution:
+        description: "Final Master MP4 Resolution (1440x2560 forces YouTube VP9 codec!)"
+        required: true
+        default: "1440x2560"
+        type: choice
+        options:
+          - "1440x2560"
+          - "1080x1920"
+
+jobs:
+  preflight:
+    name: Pre-Flight Syntax, Overlay, Audio & NaN-Proof Engine v9 Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack abhi_100va_bomma_9x16_v9_final.zip
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v9_final.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v9_final.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+          ls -lh
+
+      - name: Install Pillow & NumPy & Run Pre-Flight Gate
+        run: |
+          pip install --quiet pillow numpy
+          python render_video.py --preflight
+
+  render_keyframes:
+    name: Fast Keyframes Preview v9 Final (ReadPixels + NaN-Proof Bloom)
+    needs: preflight
+    if: ${{ inputs.render_mode == 'keyframes_only' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js 22 (for Local Three.js 0.169.0)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Unpack abhi_100va_bomma_9x16_v9_final.zip
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v9_final.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v9_final.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Install Bundled Telugu Fonts, Three.js, Playwright & Audio Libs
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          mkdir -p "$HOME/.local/share/fonts"
+          cp -f fonts/*.ttf "$HOME/.local/share/fonts/"
+          fc-cache -f || true
+          npm install --no-audit --no-fund
+          pip install --quiet playwright pillow numpy scipy
+          playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True, args=['--no-sandbox']); b.close(); p.stop(); print('[OK] Chromium launched cleanly!')" || sudo "$(which playwright)" install-deps chromium
+
+      - name: Render Keyframes via ReadPixels + NaN-Proof Engine
+        run: |
+          RES="${{ inputs.render_resolution || '1080x1920' }}"
+          W="${RES%x*}"
+          H="${RES#*x}"
+          python render_video.py \
+            --keyframes-only \
+            --width "$W" \
+            --height "$H" \
+            --out-dir keyframes_out \
+            --preview-mp4 abhi_100va_bomma_9x16_v9_keyframes_preview.mp4 \
+            --collage abhi_100va_bomma_9x16_v9_25frames_collage.jpg
+
+      - name: Upload Keyframes, Collage & Synced Preview MP4 (auto-deletes in 3 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: abhi-100va-bomma-9x16-v9-keyframes-run-${{ github.run_number }}
+          path: |
+            abhi_100va_bomma_9x16_v9_25frames_collage.jpg
+            abhi_100va_bomma_9x16_v9_keyframes_preview.mp4
+            keyframes_out/keyframes/*.jpg
+          retention-days: 3
+
+  render_chunks:
+    name: Full 100va Bomma 9:16 v9 Final (NaN-Proof + ReadPixels) — Chunk ${{ matrix.chunk }} / 12
+    needs: preflight
+    if: ${{ (inputs.render_mode || 'full_video') == 'full_video' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js 22 (for Local Three.js 0.169.0)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Unpack abhi_100va_bomma_9x16_v9_final.zip
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v9_final.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v9_final.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Install Bundled Telugu Fonts, Three.js, Playwright, Pillow & NumPy
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          mkdir -p "$HOME/.local/share/fonts"
+          cp -f fonts/*.ttf "$HOME/.local/share/fonts/"
+          fc-cache -f || true
+          npm install --no-audit --no-fund
+          pip install --quiet playwright pillow numpy
+          playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True, args=['--no-sandbox']); b.close(); p.stop(); print('[OK] Chromium launched cleanly!')" || sudo "$(which playwright)" install-deps chromium
+
+      - name: Render Parallel Cinema 3D Chunk ${{ matrix.chunk }} (NaN-Proof ReadPixels)
+        run: |
+          RES="${{ inputs.render_resolution || '1080x1920' }}"
+          FPS="${{ inputs.fps || '24' }}"
+          W="${RES%x*}"
+          H="${RES#*x}"
+          python render_video.py \
+            --chunk-index "${{ matrix.chunk }}" \
+            --total-chunks 12 \
+            --fps "$FPS" \
+            --width "$W" \
+            --height "$H" \
+            --out-dir "chunk_out_${{ matrix.chunk }}"
+
+      - name: Upload Temp Chunk Artifact (auto-deletes in 1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: bomma-9x16-v9-chunk-${{ matrix.chunk }}
+          path: chunk_out_${{ matrix.chunk }}
+          retention-days: 1
+
+  merge_final:
+    name: Stitch 12 Verified Chunks + Full-MP4 Black-Box Audit + Android-Safe 2K Master
+    needs: render_chunks
+    if: ${{ (inputs.render_mode || 'full_video') == 'full_video' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack abhi_100va_bomma_9x16_v9_final.zip
+        run: |
+          if [ -f abhi_100va_bomma_9x16_v9_final.zip ]; then
+            unzip -o abhi_100va_bomma_9x16_v9_final.zip
+          else
+            ZIP_FILE=$(ls -t abhi_100va_bomma*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Verify FFmpeg & Python Audio Libs
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          pip install --quiet pillow numpy scipy
+
+      - name: Download All 12 Rendered Chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bomma-9x16-v9-chunk-*
+          path: downloaded_chunks
+
+      - name: Merge 12 Chunks + Export Android-Safe 2K Master + Full-MP4 Black-Box Audit
+        run: |
+          ERES="${{ inputs.export_resolution || '1440x2560' }}"
+          CODEC="${{ inputs.video_codec || 'h264_safe' }}"
+          CRF="${{ inputs.quality_crf || '18' }}"
+          FPS="${{ inputs.fps || '24' }}"
+          EW="${ERES%x*}"
+          EH="${ERES#*x}"
+          python render_video.py \
+            --merge-chunks \
+            --chunks-dir downloaded_chunks \
+            --fps "$FPS" \
+            --out-width "$EW" \
+            --out-height "$EH" \
+            --codec "$CODEC" \
+            --crf "$CRF" \
+            --output abhi_100va_bomma_9x16_v9_2K_master.mp4 \
+            --collage abhi_100va_bomma_9x16_v9_25frames_collage.jpg
+          ls -lh abhi_100va_bomma_9x16_v9_2K_master.mp4
+
+      - name: Upload Final Zero-Black-Box 2K Master MP4 & Collage (auto-deletes in 5 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: abhi-100va-bomma-9x16-v9-2K-master-run-${{ github.run_number }}
+          path: |
+            abhi_100va_bomma_9x16_v9_2K_master.mp4
+            abhi_100va_bomma_9x16_v9_25frames_collage.jpg
+          retention-days: 5
